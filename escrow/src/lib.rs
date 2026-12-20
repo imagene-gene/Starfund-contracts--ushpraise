@@ -9614,11 +9614,13 @@ impl StarfundEscrow {
             let k = DataKey::InvestorAllowlisted(addr.clone());
             env.storage().persistent().extend_ttl(&k, ttl, ttl);
             // Extend persistent TTL for per-investor persistent keys used by this contract.
-            env.storage().persistent().extend_ttl(
-                &DataKey::InvestorContribution(addr.clone()),
-                ttl,
-                ttl,
-            );
+            // InvestorContribution is removed on full unfund, so it may be absent.
+            let contribution_key = DataKey::InvestorContribution(addr.clone());
+            if env.storage().persistent().has(&contribution_key) {
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&contribution_key, ttl, ttl);
+            }
             env.storage().persistent().extend_ttl(
                 &DataKey::InvestorTotalDeposited(addr.clone()),
                 ttl,
@@ -10453,7 +10455,15 @@ impl StarfundEscrow {
             .unwrap_or_else(|| fail(&env, EscrowError::OverWithdrawal));
 
         // 6. Effects ΓÇö update contribution (checks-effects-interactions).
-        Self::set_persistent_investor_contribution(&env, investor.clone(), remaining_contribution);
+        // A full unfund removes the key rather than persisting a zero, so no stale
+        // rent-bearing entry is left behind. Reads default to 0 when absent.
+        if remaining_contribution == 0 {
+            env.storage()
+                .persistent()
+                .remove(&keys::investor_contribution(investor.clone()));
+        } else {
+            Self::set_persistent_investor_contribution(&env, investor.clone(), remaining_contribution);
+        }
         Self::clear_persistent_investor_tier_state(&env, investor.clone());
 
         // 7. Clear the investor registration when the contribution reaches zero.
