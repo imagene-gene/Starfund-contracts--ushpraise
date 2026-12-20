@@ -3854,7 +3854,9 @@ impl StarfundEscrow {
             &env,
             funding_token != contract_address
                 && sme_address != contract_address
-                && treasury != contract_address,
+                && treasury != contract_address
+                && admin != contract_address
+                && registry.as_ref() != Some(&contract_address),
             EscrowError::InitAddressIsContract,
         );
 
